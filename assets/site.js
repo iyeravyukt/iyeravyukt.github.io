@@ -83,9 +83,9 @@
         var e1 = [bx + L1 * Math.cos(a + b), BY + L1 * Math.sin(a + b)], e2 = [bx + L1 * Math.cos(a - b), BY + L1 * Math.sin(a - b)];
         var E = e1[1] > e2[1] ? e1 : e2, C = P(48, 0);
         /* Two jaws hinged at the collar. Closed, they meet in one pointed tip (a pointer);
-           open, they swing apart into a claw for wiping. */
+           open, each jaw swings outward on its own side (no crossing) into a claw for wiping. */
         var jaw = function (k) {
-          var th = k * open * 0.55, c = Math.cos(th), sn = Math.sin(th);
+          var th = -k * open * 0.55, c = Math.cos(th), sn = Math.sin(th);
           var R = function (s, n) { var ds = s - 40, nn = n * k; return pt(40 + ds * c - nn * sn, ds * sn + nn * c); };
           return '<polygon class="jaw" points="' + [R(40, 0), R(40, 6.5), R(26, 6), R(12, 3.6), R(0, 0)].join(' ') + '"/>';
         };
