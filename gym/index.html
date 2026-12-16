@@ -116,6 +116,21 @@ details p{margin:4px 0 0;font-size:15px}
 .rules p{margin:0 0 10px;font-size:15px}
 .hist button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 0;min-height:48px}
 .hist span{color:var(--mute);font-size:14px}
+.vrow{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.2em;gap:8px;align-items:center;font-size:14px;margin:5px 0}
+.vbar{height:14px;border-radius:7px;background:var(--card);overflow:hidden}
+.vbar i{display:block;height:100%;background:var(--c);border-radius:7px}
+.vrow b{text-align:right;font-variant-numeric:tabular-nums}
+#prog{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+.pbox{background:var(--bg);width:100%;max-width:720px;max-height:85dvh;overflow-y:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+.ph{display:flex;align-items:center;gap:10px;margin-bottom:6px}.ph h2{flex:1;font-size:22px}
+#pChart{width:100%;height:180px;display:block;margin:6px 0 10px}
+#pChart text{font:12px Inter,sans-serif;fill:var(--mute)}
+.plist{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.plist span{color:var(--mute)}
+.pr{color:var(--c);font-weight:700}
+.prog-btn{border:0;background:none;color:var(--c);font-weight:600;font-size:14px;min-height:36px;padding:0}
+.finish{background:var(--c);color:#fff;border-radius:16px;padding:18px;margin-bottom:12px}
+.finish h3{font-size:24px;margin-bottom:6px}.finish p{margin:4px 0}
 .hist .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}
 </style>
 <section class="wrap sec rules">
@@ -134,6 +149,11 @@ details p{margin:4px 0 0;font-size:15px}
   </div>
   <p style="color:var(--mute);font-size:13px">Starting weights marked "est." are estimates from your 60 lb chest press and 25 lb incline DBs. Your own logged numbers replace them.</p>
 </section>
+<section class="wrap sec vol">
+  <h2>Weekly sets per muscle</h2>
+  <p style="color:var(--mute);font-size:14px;margin:0 0 10px">Calculated from your current plan for one 7-day cycle. A set counts 1 for the main muscle and 0.5 for muscles it hits secondarily. Updates when the plan changes.</p>
+  <div id="vol"></div>
+</section>
 <section class="wrap sec hist">
   <h2>History</h2>
   <div id="hist"></div>
@@ -150,6 +170,14 @@ details p{margin:4px 0 0;font-size:15px}
 #timer.zero{background:var(--c);color:#fff}
 #timer.zero #tDone{background:#fff;color:#111}
 </style>
+<div id="prog" hidden role="dialog" aria-label="Exercise progress">
+  <div class="pbox">
+    <div class="ph"><h2 id="pTitle">Progress</h2><button class="btn" id="pClose">Close</button></div>
+    <p id="pNote" style="color:var(--mute);font-size:13px;margin:0 0 8px"></p>
+    <svg id="pChart" role="img" aria-label="Estimated one-rep max over time"></svg>
+    <div id="pList"></div>
+  </div>
+</div>
 <div id="timer" hidden>
   <div class="wrap">
     <div class="g"><span id="tLbl">Rest</span><span id="tTime">0:00</span></div>
@@ -439,17 +467,94 @@ function render() {
       <div class="chs"><span class="k">${n} × ${esc(reps)}${e.pa ? ' per arm' : ''}</span>${it.drop ? '<span>Drop set on last</span>' : ''}${e.ss ? '<span>Superset</span>' : ''}<span>Rest ${e.k === 'c' ? '2–3 min' : '60–90 s'}</span></div>
       ${i === 0 ? '<p class="warm">Warm up first: 1–2 light ramp sets (~50%, ~75%).</p>' : ''}
       ${info}
+      ${last ? `<button class="prog-btn" data-p="${esc(it.id)}">See progress</button>` : ''}
       ${howTo(it.id, e)}
       <div class="sets">${rows}</div>
       ${it.drop ? '<p class="dropnote">After set ' + n + ': drop 20–30% and rep out, no rest.</p>' : ''}</article>`;
   });
   if (d.cardio && its.length) h += `<button class="cardio${s && s.cardio ? ' done' : ''}" id="cardio" aria-pressed="${!!(s && s.cardio)}"><span class="ckb">✓</span><span><h3>Finish: ${d.type === 'push' ? 'run' : 'incline walk'}</h3><span style="color:var(--mute);font-size:14px">${esc(d.cardio)}</span></span></button>`;
+  h += finishCard(view, its);
   if (its.length) h += `<div class="tools"><button class="btn" id="copy">Copy this workout</button></div>`;
   $('#list').innerHTML = h;
   updateProgress();
   renderHist();
+  renderVol();
 }
 function softRender() { const a = document.activeElement; if (a && a.tagName === 'INPUT' && a.closest('#list')) { updateProgress(); renderStrip(); renderHist(); } else render(); }
+
+/* muscles: main = 1 set, secondary = 0.5 (calculated weekly volume) */
+const MUS = {
+  incDB:{Chest:1,'Front delts':.5,Triceps:.5}, chest:{Chest:1,'Front delts':.5,Triceps:.5},
+  dbOHP:{'Front delts':1,'Side delts':.5,Triceps:.5}, smOHP:{'Front delts':1,'Side delts':.5,Triceps:.5},
+  fly:{Chest:1}, lat:{'Side delts':1}, ohx:{Triceps:1}, pd:{Triceps:1},
+  pull:{Lats:1,Biceps:.5,'Upper back':.5}, row:{'Upper back':1,Lats:.5,'Rear delts':.5,Biceps:.5},
+  sap:{Lats:1}, rdf:{'Rear delts':1}, shrug:{Traps:1}, bay:{Biceps:1}, prea:{Biceps:1},
+  ham:{Biceps:.5,Forearms:1}, wc:{Forearms:1}, rc:{Forearms:1,Biceps:.5}, cr:{Abs:1}, hkr:{Abs:1},
+  lx:{Quads:1}, rdlM:{Hamstrings:1,Glutes:.5}, rdlH:{Hamstrings:1,Glutes:.5},
+  lp:{Quads:1,Glutes:.5,Adductors:.5}, lpw:{Glutes:1,Quads:.5,Hamstrings:.5,Adductors:.5},
+  lc:{Hamstrings:1}, add:{Adductors:1}, abd:{Glutes:1}, calf:{Calves:1}
+};
+const MORDER = ['Chest','Front delts','Side delts','Rear delts','Triceps','Lats','Upper back','Traps','Biceps','Forearms','Abs','Quads','Hamstrings','Glutes','Adductors','Calves'];
+function musOf(id) {
+  if (MUS[id]) return MUS[id];
+  const c = plan.custom && plan.custom[id];
+  if (c && c.m) { const o = {}; c.m.forEach((m, i) => { if (MORDER.includes(m)) o[m] = i ? .5 : 1; }); return o; }
+  return {};
+}
+function renderVol() {
+  const tot = {}; MORDER.forEach(m => tot[m] = 0);
+  ORDER.forEach(w => (plan.days[w] || []).forEach(it => { const mu = musOf(it.id); for (const m in mu) if (m in tot) tot[m] += mu[m] * it.sets; }));
+  const mx = Math.max(1, ...Object.values(tot));
+  $('#vol').innerHTML = MORDER.map(m => `<div class="vrow"><span>${m}</span><div class="vbar"><i style="width:${(100 * tot[m] / mx).toFixed(1)}%"></i></div><b>${+tot[m].toFixed(1)}</b></div>`).join('');
+}
+const e1rm = z => (+z.w || 0) * (1 + (+z.r || 0) / 30);   // Epley formula, calculated
+function bestBefore(id, k) {
+  let b = 0; for (const x in sessions) { if (x >= k) continue; const a = sessions[x].ex && sessions[x].ex[id]; if (a) a.forEach(z => { if (z.d) b = Math.max(b, e1rm(z)); }); } return b;
+}
+function finishCard(k, its) {
+  const s = sessions[k]; if (!s || !its.length) return '';
+  const total = its.reduce((a, it) => a + it.sets, 0);
+  const done = its.reduce((a, it) => a + ((s.ex[it.id] || []).slice(0, it.sets).filter(z => z.d).length), 0);
+  if (done < total) return '';
+  let vol = 0; const prs = [];
+  its.forEach(it => {
+    const e = exOf(it.id), a = (s.ex[it.id] || []).filter(z => z.d);
+    a.forEach(z => { vol += (+z.w || 0) * (+z.r || 0); });
+    if (e.bw) return;
+    const best = Math.max(0, ...a.map(e1rm)), prev = bestBefore(it.id, k);
+    if (prev > 0 && best > prev) prs.push(e.n);
+  });
+  return `<div class="finish"><h3>Workout complete</h3><p>${done} sets · ${Math.round(vol).toLocaleString()} lb total volume (weight × reps, calculated)</p>${prs.length ? `<p>New bests (estimated 1-rep max): ${prs.map(esc).join(', ')}</p>` : ''}${metaFor(k).cardio && !s.cardio ? '<p>Now the cardio below.</p>' : ''}</div>`;
+}
+function openProgress(id) {
+  const e = exOf(id);
+  const rows = Object.keys(sessions).sort().map(k => ({k, a: ((sessions[k].ex && sessions[k].ex[id]) || []).filter(z => z.d)})).filter(r => r.a.length);
+  $('#pTitle').textContent = e.n;
+  $('#pNote').textContent = e.bw ? 'Reps per session.' : 'Line: best estimated 1-rep max each session (Epley formula, calculated from your logged sets). Use it to see the trend, not as a max to test.';
+  const pts = rows.map(r => ({k: r.k, y: e.bw ? Math.max(...r.a.map(z => +z.r || 0)) : Math.max(...r.a.map(e1rm))}));
+  let best = 0;
+  $('#pList').innerHTML = rows.slice().reverse().map(r => {
+    const y = e.bw ? Math.max(...r.a.map(z => +z.r || 0)) : Math.max(...r.a.map(e1rm));
+    return `<div class="plist"><b>${esc(fmt(r.k))}</b><span>${r.a.map(z => e.bw ? esc(z.r) : esc(z.w) + '×' + esc(z.r)).join(', ')}</span></div>`;
+  }).join('') || '<p>No logged sets yet.</p>';
+  pts.forEach(p => { p.pr = p.y > best && best > 0; best = Math.max(best, p.y); });
+  $('#prog').hidden = false;
+  drawChart(pts);
+}
+function drawChart(pts) {
+  const svg = $('#pChart'), W = svg.clientWidth || 340, H = 180, pad = 30;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  if (pts.length < 2) { svg.innerHTML = `<text x="${W/2}" y="${H/2}" text-anchor="middle">Log this exercise twice to see a trend</text>`; return; }
+  const ys = pts.map(p => p.y), lo = Math.min(...ys), hi = Math.max(...ys), span = (hi - lo) || 1;
+  const X = i => pad + i * (W - pad - 10) / (pts.length - 1), Y = v => H - 22 - (v - lo) / span * (H - 44);
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
+  svg.innerHTML = `<path d="${line}" fill="none" stroke="var(--c)" stroke-width="3" stroke-linejoin="round"/>` +
+    pts.map((p, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="${p.pr ? 5 : 3.5}" fill="${p.pr ? 'var(--c)' : 'var(--bg)'}" stroke="var(--c)" stroke-width="2"/>`).join('') +
+    `<text x="4" y="${Y(hi) + 4}">${Math.round(hi)}</text><text x="4" y="${Y(lo) + 4}">${Math.round(lo)}</text>` +
+    `<text x="${pad}" y="${H - 4}">${esc(fmt(pts[0].k, {month:'short', day:'numeric'}))}</text><text x="${W - 10}" y="${H - 4}" text-anchor="end">${esc(fmt(pts[pts.length - 1].k, {month:'short', day:'numeric'}))}</text>`;
+}
+$('#pClose').addEventListener('click', () => { $('#prog').hidden = true; });
+$('#prog').addEventListener('click', ev => { if (ev.target.id === 'prog') $('#prog').hidden = true; });
 
 function renderHist() {
   const ks = Object.keys(sessions).filter(k => doneCount(sessions[k])).sort().reverse().slice(0, 30);
@@ -512,6 +617,8 @@ $('#list').addEventListener('input', ev => {
   save(view);
 });
 $('#list').addEventListener('click', ev => {
+  const pb = ev.target.closest('.prog-btn');
+  if (pb) { openProgress(pb.dataset.p); return; }
   const vb = ev.target.closest('.vid button');
   if (vb) { const box = vb.closest('.vid'), id = box.dataset.v; if (/^[\w-]{11}$/.test(id)) box.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0" title="Form video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`; return; }
   wakeAudio();
@@ -534,6 +641,8 @@ $('#list').addEventListener('click', ev => {
     }
     row.classList.toggle('done', z.d); ck.setAttribute('aria-pressed', z.d);
     save(view); updateProgress(); renderStrip(); renderHist();
+    const fc = finishCard(view, its), old = document.querySelector('#list .finish');
+    if (fc && !old) { const t = document.querySelector('#list .tools'); if (t) t.insertAdjacentHTML('beforebegin', fc); } else if (!fc && old) old.remove();
     return;
   }
   const c = ev.target.closest('#cardio');
@@ -593,7 +702,7 @@ function resolveEx(spec) {
   if (!spec.name) throw new Error('give existing_id or name');
   const found = findId(spec.name); if (found) return found;
   const id = slug(spec.name);
-  plan.custom[id] = {n: String(spec.name).slice(0, 60), t: String(spec.targets || '').slice(0, 80), k: spec.kind === 'compound' ? 'c' : 'i', cue: String(spec.cue || '').slice(0, 500), e: spec.start_weight ? String(spec.start_weight).slice(0, 40) + '' : undefined, pa: spec.per_arm ? 1 : undefined, bw: spec.bodyweight ? 1 : undefined};
+  plan.custom[id] = {n: String(spec.name).slice(0, 60), t: String(spec.targets || '').slice(0, 80), k: spec.kind === 'compound' ? 'c' : 'i', cue: String(spec.cue || '').slice(0, 500), e: spec.start_weight ? String(spec.start_weight).slice(0, 40) + '' : undefined, pa: spec.per_arm ? 1 : undefined, bw: spec.bodyweight ? 1 : undefined, m: Array.isArray(spec.muscles) ? spec.muscles.filter(x => MORDER.includes(x)).slice(0, 4) : undefined};
   return id;
 }
 function targets(workouts, date) {
@@ -615,10 +724,10 @@ const TOOLS = [
    inputSchema:{type:'object',properties:{workouts:{type:'array',items:{type:'string'}},date:{type:'string',description:'YYYY-MM-DD for a one-day change'},order:{type:'array',items:{type:'string'}}},required:['order']},
    execute(a){ snapshot(); const ts = targets(a.workouts, a.date); ts.forEach(t => { const by = new Map(t.list.map(x => [x.id, x])); const nl = []; a.order.forEach(id => { if (by.has(id)) { nl.push(by.get(id)); by.delete(id); } }); by.forEach(v => nl.push(v)); t.list.splice(0, t.list.length, ...nl); }); commit(ts); return {ok:true, changed: ts.map(t => t.label)}; }},
   {name:'replace_exercise', description:'Swap one exercise for another, permanently in the listed workouts or for one date only. new_exercise: existing_id to reuse a library exercise, or name/targets/kind/cue/start_weight/per_arm/bodyweight to define one. sets/reps/drop default to the old values.',
-   inputSchema:{type:'object',properties:{workouts:{type:'array',items:{type:'string'}},date:{type:'string'},old_id:{type:'string'},new_exercise:{type:'object',properties:{existing_id:{type:'string'},name:{type:'string'},targets:{type:'string'},kind:{type:'string',enum:['compound','isolation']},cue:{type:'string'},start_weight:{type:'string'},per_arm:{type:'boolean'},bodyweight:{type:'boolean'}}},sets:{type:'integer'},reps:{type:'string'},drop:{type:'boolean'}},required:['old_id','new_exercise']},
+   inputSchema:{type:'object',properties:{workouts:{type:'array',items:{type:'string'}},date:{type:'string'},old_id:{type:'string'},new_exercise:{type:'object',properties:{existing_id:{type:'string'},name:{type:'string'},targets:{type:'string'},kind:{type:'string',enum:['compound','isolation']},cue:{type:'string'},start_weight:{type:'string'},per_arm:{type:'boolean'},bodyweight:{type:'boolean'},muscles:{type:'array',items:{type:'string'},description:'Main muscle first, from: '+MORDER.join(', ')}}},sets:{type:'integer'},reps:{type:'string'},drop:{type:'boolean'}},required:['old_id','new_exercise']},
    execute(a){ if (!repsOk(a.reps)) throw new Error('reps like 8–12'); snapshot(); const ts = targets(a.workouts, a.date); const nid = resolveEx(a.new_exercise); let hit = 0; ts.forEach(t => t.list.forEach((x, i) => { if (x.id === a.old_id) { hit++; t.list[i] = {id: nid, sets: a.sets || x.sets, reps: a.reps ? normReps(a.reps) : x.reps, drop: a.drop ?? x.drop}; } })); if (!hit) { undoStack.pop(); throw new Error(a.old_id + ' not found in target'); } commit(ts); savePlan(); return {ok:true, new_id: nid, changed: ts.map(t => t.label)}; }},
   {name:'add_exercise', description:'Add an exercise to workouts (permanently) or to one date. position is 1-based; omit to add at the end.',
-   inputSchema:{type:'object',properties:{workouts:{type:'array',items:{type:'string'}},date:{type:'string'},position:{type:'integer'},exercise:{type:'object',properties:{existing_id:{type:'string'},name:{type:'string'},targets:{type:'string'},kind:{type:'string',enum:['compound','isolation']},cue:{type:'string'},start_weight:{type:'string'},per_arm:{type:'boolean'},bodyweight:{type:'boolean'}}},sets:{type:'integer'},reps:{type:'string'},drop:{type:'boolean'}},required:['exercise','sets','reps']},
+   inputSchema:{type:'object',properties:{workouts:{type:'array',items:{type:'string'}},date:{type:'string'},position:{type:'integer'},exercise:{type:'object',properties:{existing_id:{type:'string'},name:{type:'string'},targets:{type:'string'},kind:{type:'string',enum:['compound','isolation']},cue:{type:'string'},start_weight:{type:'string'},per_arm:{type:'boolean'},bodyweight:{type:'boolean'},muscles:{type:'array',items:{type:'string'},description:'Main muscle first, from: '+MORDER.join(', ')}}},sets:{type:'integer'},reps:{type:'string'},drop:{type:'boolean'}},required:['exercise','sets','reps']},
    execute(a){ if (!repsOk(a.reps)) throw new Error('reps like 8–12'); snapshot(); const ts = targets(a.workouts, a.date); const nid = resolveEx(a.exercise); ts.forEach(t => { const p = a.position ? Math.max(0, Math.min(t.list.length, a.position - 1)) : t.list.length; t.list.splice(p, 0, {id: nid, sets: Math.max(1, Math.min(10, a.sets)), reps: normReps(a.reps), drop: !!a.drop}); }); commit(ts); savePlan(); return {ok:true, id: nid, changed: ts.map(t => t.label)}; }},
   {name:'remove_exercise', description:'Remove an exercise from workouts (permanently) or from one date.',
    inputSchema:{type:'object',properties:{workouts:{type:'array',items:{type:'string'}},date:{type:'string'},id:{type:'string'}},required:['id']},
@@ -658,7 +767,9 @@ Cycle anchor: Push A on ${plan.start}; order ${ORDER.map(w => META[w].name).join
 Current plan:
 ${planText()}
 
-Exercise library ids: ${lib}`;
+Exercise library ids: ${lib}
+
+Weekly sets per muscle (calculated from plan, secondary = 0.5): ${(() => { const t = {}; ORDER.forEach(w => (plan.days[w] || []).forEach(it => { const mu = musOf(it.id); for (const m in mu) t[m] = (t[m] || 0) + mu[m] * it.sets; })); return MORDER.map(m => m + ' ' + (+(t[m] || 0).toFixed(1))).join(', '); })()}`;
 }
 const SYSTEM = `You are the coach built into Avy's push/pull/legs workout tracker app. He is on his phone at or near the gym, so answer in a few short sentences or a short list. Plain text, no headings. Be direct and practical.
 
