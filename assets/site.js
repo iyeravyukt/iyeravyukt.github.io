@@ -434,7 +434,7 @@
   var KEYS = { w: 'up', a: 'left', s: 'down', d: 'right', r: 'reset' };
   var ARROWS = { ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right' };
 
-  var tip = document.createElement('div'), tipTimer;
+  var tip = document.createElement('div'), tipTimer, hovered = null;
   tip.className = 'view-tip'; tip.setAttribute('aria-hidden', 'true');
   document.body.appendChild(tip);
   function hideTip() { clearTimeout(tipTimer); tip.classList.remove('on'); }
@@ -450,6 +450,7 @@
     mv.setAttribute('min-camera-orbit', 'auto 0deg auto');
     mv.setAttribute('max-camera-orbit', 'auto 180deg auto');
     mv.setAttribute('disable-tap', '');
+    mv.homePhi = parseFloat(start[1]);
 
     var pad = document.createElement('div');
     pad.className = 'view-pad'; pad.setAttribute('role', 'group'); pad.setAttribute('aria-label', 'Model view controls');
@@ -459,7 +460,7 @@
       '<path class="vp-lines" d="M4.5 1.5H87.5Q90.5 1.5 90.5 4.5V87.5Q90.5 90.5 87.5 90.5H4.5Q1.5 90.5 1.5 87.5V4.5Q1.5 1.5 4.5 1.5ZM20.5 20.5H71.5V71.5H20.5ZM2.5 2.5L20.5 20.5M89.5 2.5L71.5 20.5M89.5 89.5L71.5 71.5M2.5 89.5L20.5 71.5"/></svg>';
     box.appendChild(pad);
 
-    var goal = null, run = 0, over = false;
+    var goal = null, run = 0;
     function animate(theta, phi, done) {
       var o = mv.getCameraOrbit(), t0 = null, id = ++run, th = o.theta * DEG, ph = o.phi * DEG, r = o.radius;
       goal = { theta: theta, phi: phi };
@@ -480,7 +481,7 @@
       if (dir === 'left' || dir === 'right') animate(nextQuarter(theta, dir === 'right' ? 1 : -1), 90);
       else if (dir === 'up' || dir === 'down') animate(Math.round(theta / 90) * 90, Math.max(0, Math.min(180, nextQuarter(phi, dir === 'down' ? 1 : -1))));
       else {
-        var home = parseFloat(start[0]), now = o.theta * DEG;
+        var home = parseFloat(mv.dataset.yaw), now = o.theta * DEG;
         home += Math.round((now - home) / 360) * 360;   /* shortest way round */
         mv.cameraTarget = 'auto auto auto'; mv.fieldOfView = 'auto';
         animate(home, parseFloat(start[1]), function () {
@@ -489,6 +490,8 @@
         });
       }
     }
+    /* Full | Section loads a new model, which starts fresh. */
+    mv.addEventListener('load', function () { run++; goal = null; mv.hold = false; });
     /* Grabbing the model stops a snap that is still moving. */
     mv.addEventListener('pointerdown', function () { run++; goal = null; }, true);
 
@@ -509,14 +512,15 @@
       b.addEventListener('pointermove', function (e) { b.tipX = e.clientX; b.tipY = e.clientY; });
       b.addEventListener('pointerleave', hideTip);
     });
-    box.addEventListener('pointerenter', function () { over = true; });
-    box.addEventListener('pointerleave', function () { over = false; if (pad.contains(document.activeElement)) document.activeElement.blur(); });
+    box.addEventListener('pointerenter', function () { hovered = box; });
+    box.addEventListener('pointerleave', function () { if (hovered === box) hovered = null; if (pad.contains(document.activeElement)) document.activeElement.blur(); });
     /* Letters work while the pointer is over the box; arrow keys only once the box has focus, so they still scroll the page. */
     document.addEventListener('keydown', function (e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (hovered && hovered !== box) return;
       var inside = box.contains(document.activeElement), dir;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
-      if (over || inside) dir = KEYS[e.key.toLowerCase()];
+      if (hovered || inside) dir = KEYS[e.key.toLowerCase()];
       if (inside) dir = dir || ARROWS[e.key];
       if (inside && (e.key === 'Enter' || e.key === ' ') && document.activeElement.dataset.go) dir = document.activeElement.dataset.go;
       if (!dir) return;

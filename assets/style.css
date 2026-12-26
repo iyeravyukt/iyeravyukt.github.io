@@ -516,7 +516,6 @@ body { overflow-x: clip; }
 #research .proj .project-media-strip.n1 .project-media { aspect-ratio: 4 / 3; }
 .model-media { background: linear-gradient(180deg, var(--surface), var(--ph)); }
 .model-media model-viewer { width: 100%; height: 100%; --poster-color: transparent; }
-.model-hint { position: absolute; right: 10px; bottom: 8px; font-size: .75rem; color: var(--muted); pointer-events: none; }
 a.t-sub { text-decoration: none; }
 a.t-sub:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* Links on Research/Projects cards look like links: blue + underlined */
@@ -580,6 +579,8 @@ body > .wip-band { margin: 0; padding: 26px max(40px, calc(50vw - 410px)) 28px; 
 /* View pad on 3D models: arrows snap to the next straight-on view, the center dot resets */
 .view-hint { position: absolute; left: 12px; bottom: 9px; margin: 0; font-size: .75rem; line-height: 1.4; color: var(--muted); pointer-events: none; text-shadow: 0 0 3px var(--surface), 0 0 3px var(--surface), 0 0 5px var(--surface); }
 .view-hint b { font-weight: 700; color: var(--ink); }
+.view-hint span span + span::before { content: "|"; margin: 0 .35em; }
+.model-name { position: absolute; left: 12px; top: 9px; font-size: .75rem; color: var(--muted); pointer-events: none; }
 .vh-touch { display: none; }
 @media (hover: none) { .vh-mouse { display: none; } .vh-touch { display: inline; } }
 .view-pad { position: absolute; right: 12px; bottom: 12px; width: 46px; height: 46px; z-index: 2; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
@@ -598,3 +599,12 @@ body > .wip-band { margin: 0; padding: 26px max(40px, calc(50vw - 410px)) 28px; 
 .view-pad .vp-reset.is-down .vp-dot { fill: var(--navy); }
 .view-tip { position: fixed; z-index: 60; padding: 4px 8px; border-radius: 2px; background: #454545; color: #fff; font-size: .75rem; line-height: 1.4; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
 .view-tip.on { opacity: 1; }
+/* Small boxes (FTC/FRC seasons, narrow phones): smaller pad, hint stacked in three short lines */
+.model-media { container-type: inline-size; }
+@container (max-width: 330px) {
+  .view-pad { width: 38px; height: 38px; right: 9px; bottom: 9px; }
+  .view-hint { left: 10px; bottom: 7px; font-size: .66rem; line-height: 1.35; }
+  .view-hint span span { display: block; }
+  .view-hint span span + span::before { content: none; }
+  .model-name { left: 10px; top: 7px; font-size: .7rem; }
+}
