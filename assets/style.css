@@ -610,3 +610,16 @@ body > .wip-band { margin: 0; padding: 26px max(40px, calc(50vw - 410px)) 28px; 
 }
 .placeholder.soon { background: linear-gradient(180deg, var(--surface), var(--ph)); }
 #engineering .placeholder.soon span { font-size: 1.05rem; font-weight: 700; color: var(--navy); }
+/* Touch screens: bigger pad so each arrow is easy to hit with a thumb; hint always stacked beside it */
+@media (hover: none) {
+  .model-media .view-pad { width: 64px; height: 64px; right: 9px; bottom: 9px; }
+  @container (max-width: 420px) {
+    .view-hint { left: 10px; bottom: 7px; font-size: .68rem; line-height: 1.35; }
+    .view-hint span span { display: block; }
+    .view-hint span span + span::before { content: none; }
+  }
+}
+/* Very narrow phones: let the two-column skill bubbles shrink instead of pushing the card wider */
+@media (max-width: 350px) {
+  .work-card .skill-rows:not(.proj-skills) li { min-width: 0; padding-left: 4px; padding-right: 4px; font-size: .64rem; white-space: normal; }
+}
