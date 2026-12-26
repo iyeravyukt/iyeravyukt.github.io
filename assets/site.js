@@ -416,3 +416,111 @@
   heat(document.querySelector('.hero-band'), '--heat-', '.hero-photo', 0, true);
   heat(document.querySelector('.site-footer'), '--fheat-', '.to-top', 38); // footer cursor heat ~3/4 the header's size
 })();
+
+/* View pad on 3D models (boxes marked data-view-pad). Left/right turn to the next side view, up/down go to the
+   top/bottom, always landing straight on; the center dot restores the starting view. A snapped view stays put
+   until Reset, then the model goes back to spinning. */
+(function () {
+  var boxes = document.querySelectorAll('.model-media[data-view-pad]');
+  if (!boxes.length) return;
+  var DEG = 180 / Math.PI, MS = 400;
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var SIDES = [
+    ['up', 'Rotate view up (W or ↑)', 'M1.5 1.5H90.5L71.5 20.5H20.5Z', 'M37.5 16L46 5L54.5 16Z'],
+    ['right', 'Rotate view right (D or →)', 'M90.5 1.5V90.5L71.5 71.5V20.5Z', 'M76 37.5L87 46L76 54.5Z'],
+    ['down', 'Rotate view down (S or ↓)', 'M1.5 90.5H90.5L71.5 71.5H20.5Z', 'M37.5 76L46 87L54.5 76Z'],
+    ['left', 'Rotate view left (A or ←)', 'M1.5 1.5V90.5L20.5 71.5V20.5Z', 'M16 37.5L5 46L16 54.5Z']
+  ];
+  var KEYS = { w: 'up', a: 'left', s: 'down', d: 'right', r: 'reset' };
+  var ARROWS = { ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right' };
+
+  var tip = document.createElement('div'), tipTimer;
+  tip.className = 'view-tip'; tip.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(tip);
+  function hideTip() { clearTimeout(tipTimer); tip.classList.remove('on'); }
+  window.addEventListener('scroll', hideTip, { passive: true });
+
+  /* Next multiple of 90 in the given direction; within 5 degrees counts as already there. */
+  function nextQuarter(deg, dir) {
+    return dir > 0 ? (Math.floor((deg + 5) / 90) + 1) * 90 : (Math.ceil((deg - 5) / 90) - 1) * 90;
+  }
+
+  boxes.forEach(function (box) {
+    var mv = box.querySelector('model-viewer'), start = mv.getAttribute('camera-orbit').split(' ');
+    mv.setAttribute('min-camera-orbit', 'auto 0deg auto');
+    mv.setAttribute('max-camera-orbit', 'auto 180deg auto');
+    mv.setAttribute('disable-tap', '');
+
+    var pad = document.createElement('div');
+    pad.className = 'view-pad'; pad.setAttribute('role', 'group'); pad.setAttribute('aria-label', 'Model view controls');
+    pad.innerHTML = '<svg viewBox="0 0 92 92">' + SIDES.map(function (s) {
+      return '<g class="vp-side" role="button" tabindex="0" data-go="' + s[0] + '" aria-label="' + s[1] + '"><path class="vp-face" d="' + s[2] + '"/><path class="vp-tint" d="' + s[2] + '"/><path class="vp-arrow" d="' + s[3] + '"/></g>';
+    }).join('') + '<g class="vp-reset" role="button" tabindex="0" data-go="reset" aria-label="Reset View (R)"><rect class="vp-mid" x="20.5" y="20.5" width="51" height="51"/><circle class="vp-dot" cx="46" cy="46" r="20"/></g>' +
+      '<path class="vp-lines" d="M4.5 1.5H87.5Q90.5 1.5 90.5 4.5V87.5Q90.5 90.5 87.5 90.5H4.5Q1.5 90.5 1.5 87.5V4.5Q1.5 1.5 4.5 1.5ZM20.5 20.5H71.5V71.5H20.5ZM2.5 2.5L20.5 20.5M89.5 2.5L71.5 20.5M89.5 89.5L71.5 71.5M2.5 89.5L20.5 71.5"/></svg>';
+    box.appendChild(pad);
+
+    var goal = null, run = 0, over = false;
+    function animate(theta, phi, done) {
+      var o = mv.getCameraOrbit(), t0 = null, id = ++run, th = o.theta * DEG, ph = o.phi * DEG, r = o.radius;
+      goal = { theta: theta, phi: phi };
+      function step(now) {
+        if (id !== run) return;
+        if (t0 === null) t0 = now;
+        var k = reduce ? 1 : Math.min(1, (now - t0) / MS), e = 1 - Math.pow(1 - k, 3);
+        mv.cameraOrbit = (th + (theta - th) * e) + 'deg ' + (ph + (phi - ph) * e) + 'deg ' + r + 'm';
+        mv.jumpCameraToGoal();
+        if (k < 1) requestAnimationFrame(step); else { goal = null; if (done) done(); }
+      }
+      requestAnimationFrame(step);
+    }
+    function go(dir) {
+      if (!mv.loaded) return;
+      var o = mv.getCameraOrbit(), theta = goal ? goal.theta : o.theta * DEG, phi = goal ? goal.phi : o.phi * DEG;
+      mv.hold = true;
+      if (dir === 'left' || dir === 'right') animate(nextQuarter(theta, dir === 'right' ? 1 : -1), 90);
+      else if (dir === 'up' || dir === 'down') animate(Math.round(theta / 90) * 90, Math.max(0, Math.min(180, nextQuarter(phi, dir === 'down' ? 1 : -1))));
+      else {
+        var home = parseFloat(start[0]), now = o.theta * DEG;
+        home += Math.round((now - home) / 360) * 360;   /* shortest way round */
+        mv.cameraTarget = 'auto auto auto'; mv.fieldOfView = 'auto';
+        animate(home, parseFloat(start[1]), function () {
+          mv.cameraOrbit = home + 'deg ' + start[1] + ' ' + start[2];
+          mv.lastUser = performance.now(); mv.dirty = true; mv.hold = false;
+        });
+      }
+    }
+    /* Grabbing the model stops a snap that is still moving. */
+    mv.addEventListener('pointerdown', function () { run++; goal = null; }, true);
+
+    function flash(dir) {
+      var b = pad.querySelector('[data-go="' + dir + '"]');
+      b.classList.add('is-down'); setTimeout(function () { b.classList.remove('is-down'); }, 140);
+    }
+    pad.querySelectorAll('[data-go]').forEach(function (b) {
+      b.addEventListener('click', function () { hideTip(); flash(b.dataset.go); go(b.dataset.go); });
+      b.addEventListener('pointerenter', function (e) {
+        hideTip(); if (e.pointerType === 'touch') return;
+        tipTimer = setTimeout(function () {
+          tip.textContent = b.getAttribute('aria-label');
+          tip.style.left = Math.min(b.tipX + 4, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = b.tipY + 22 + 'px';
+          tip.classList.add('on');
+        }, 600);
+      });
+      b.addEventListener('pointermove', function (e) { b.tipX = e.clientX; b.tipY = e.clientY; });
+      b.addEventListener('pointerleave', hideTip);
+    });
+    box.addEventListener('pointerenter', function () { over = true; });
+    box.addEventListener('pointerleave', function () { over = false; if (pad.contains(document.activeElement)) document.activeElement.blur(); });
+    /* Letters work while the pointer is over the box; arrow keys only once the box has focus, so they still scroll the page. */
+    document.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      var inside = box.contains(document.activeElement), dir;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+      if (over || inside) dir = KEYS[e.key.toLowerCase()];
+      if (inside) dir = dir || ARROWS[e.key];
+      if (inside && (e.key === 'Enter' || e.key === ' ') && document.activeElement.dataset.go) dir = document.activeElement.dataset.go;
+      if (!dir) return;
+      e.preventDefault(); e.stopPropagation(); flash(dir); go(dir);
+    }, true);
+  });
+})();

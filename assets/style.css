@@ -576,3 +576,25 @@ body > .wip-band { margin: 0; padding: 26px max(40px, calc(50vw - 410px)) 28px; 
 }
 @media (max-width: 360px) { .hud-long { display: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* View pad on 3D models: arrows snap to the next straight-on view, the center dot resets */
+.view-hint { position: absolute; left: 12px; bottom: 9px; margin: 0; font-size: .75rem; line-height: 1.4; color: var(--muted); pointer-events: none; text-shadow: 0 0 3px var(--surface), 0 0 3px var(--surface), 0 0 5px var(--surface); }
+.view-hint b { font-weight: 700; color: var(--ink); }
+.vh-touch { display: none; }
+@media (hover: none) { .vh-mouse { display: none; } .vh-touch { display: inline; } }
+.view-pad { position: absolute; right: 12px; bottom: 12px; width: 46px; height: 46px; z-index: 2; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.view-pad svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.view-pad .vp-face, .view-pad .vp-mid { fill: var(--surface); }
+.view-pad .vp-tint { fill: var(--navy); opacity: 0; transition: opacity .12s; }
+.view-pad .vp-lines { fill: none; stroke: var(--navy); stroke-width: 3; stroke-linejoin: round; pointer-events: none; }
+.view-pad .vp-arrow { fill: var(--navy); pointer-events: none; }
+.view-pad .vp-dot { fill: var(--navy); transition: fill .12s; }
+.view-pad [role="button"] { cursor: pointer; outline: none; }
+.view-pad .vp-side:focus-visible .vp-tint { opacity: .3; }
+.view-pad .vp-reset:focus-visible .vp-dot { fill: var(--pop); }
+@media (hover: hover) { .view-pad .vp-side:hover .vp-tint { opacity: .12; } .view-pad .vp-reset:hover .vp-dot { fill: var(--pop); } }
+.view-pad .vp-side.is-down .vp-tint { opacity: 1; }
+.view-pad .vp-side.is-down .vp-arrow { fill: var(--on-navy); }
+.view-pad .vp-reset.is-down .vp-dot { fill: var(--navy); }
+.view-tip { position: fixed; z-index: 60; padding: 4px 8px; border-radius: 2px; background: #454545; color: #fff; font-size: .75rem; line-height: 1.4; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.view-tip.on { opacity: 1; }

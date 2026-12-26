@@ -22,7 +22,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/hanken-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/style.css?v=78">
+<link rel="stylesheet" href="assets/style.css?v=79">
 <script>self.ModelViewerElement={meshoptDecoderLocation:"assets/vendor/meshopt_decoder.js"};</script>
 <script type="module">
 // Load the 3D viewer only when a model is near the screen (or shortly after the page finishes loading), so it doesn't slow the first paint.
@@ -89,7 +89,7 @@ if (document.readyState === 'complete') watch(); else addEventListener('load', w
   </div>
   <div class="work-row">
     <article class="work-card proj" id="project-arise">
-      <div class="project-media-strip n1"><div class="project-media model-media"><model-viewer data-yaw="305" src="models/arise.glb" alt="Rotatable 3D model of the ARISE exoskeleton" camera-controls interaction-prompt="none" shadow-intensity="0.6" exposure="1.05" environment-image="neutral" camera-orbit="305deg 75deg auto" loading="lazy" touch-action="pan-y"></model-viewer><span class="model-hint">Drag to Rotate!</span></div></div>
+      <div class="project-media-strip n1"><div class="project-media model-media" data-view-pad><model-viewer data-yaw="305" src="models/arise.glb" alt="Rotatable 3D model of the ARISE exoskeleton" camera-controls interaction-prompt="none" shadow-intensity="0.6" exposure="1.05" environment-image="neutral" camera-orbit="305deg 75deg auto" loading="lazy" touch-action="pan-y"></model-viewer><p class="view-hint"><span class="vh-mouse"><b>Rotate:</b> drag | <b>Pan:</b> right-drag | <b>Zoom:</b> scroll</span><span class="vh-touch"><b>Rotate:</b> drag | <b>Pan:</b> two fingers | <b>Zoom:</b> pinch</span></p></div></div>
       <div class="work-body res">
         <h3 class="res-title">ARISE: Adaptive Robotic Exoskeleton</h3>
         <div class="res-line"><i>Independent Researcher and Inventor</i><span class="res-date">Aug 2024 – Present</span></div>
@@ -415,10 +415,11 @@ document.querySelectorAll('.btn.ptog').forEach(function (b) {
   });
 });
 </script>
-<script src="assets/site.js?v=78" defer></script>
+<script src="assets/site.js?v=79" defer></script>
 <script>
 /* Spin every 3D model at the same speed, starting from its own starting angle (data-yaw) when it loads.
-   Dragging pauses that model; 2 s after release it keeps spinning from wherever it was left. */
+   Dragging pauses that model; 2 s after release it keeps spinning from wherever it was left.
+   The view pad (site.js) sets m.hold so a snapped view stays put until Reset. */
 (function () {
   var SPEED = 18, IDLE = 2000;
   var mvs = [].slice.call(document.querySelectorAll('model-viewer[data-yaw]'));
@@ -445,7 +446,7 @@ document.querySelectorAll('.btn.ptog').forEach(function (b) {
     mvs.forEach(function (m) {
       if (!m.seen) return;
       if (m.loaded && m.t0 === null) { m.t0 = now; m.base = parseFloat(m.dataset.yaw); }
-      if (!m.loaded || m.held || now - m.lastUser < IDLE) return;
+      if (!m.loaded || m.held || m.hold || now - m.lastUser < IDLE) return;
       var o = m.getCameraOrbit();
       if (m.dirty) { m.dirty = false; m.base = o.theta * 180 / Math.PI; m.t0 = now; }
       m.cameraOrbit = (m.base + (now - m.t0) / 1000 * SPEED) + 'deg ' + (o.phi * 180 / Math.PI) + 'deg ' + o.radius + 'm';
