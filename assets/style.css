@@ -608,3 +608,5 @@ body > .wip-band { margin: 0; padding: 26px max(40px, calc(50vw - 410px)) 28px; 
   .view-hint span span + span::before { content: none; }
   .model-name { left: 10px; top: 7px; font-size: .7rem; }
 }
+.placeholder.soon { background: linear-gradient(180deg, var(--surface), var(--ph)); }
+#engineering .placeholder.soon span { font-size: 1.05rem; font-weight: 700; color: var(--navy); }
